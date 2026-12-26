@@ -66,6 +66,26 @@ pub fn resolve_gui_exe_path() -> Option<PathBuf> {
     None
 }
 
+/// Ensures `virevent-tray.exe` is running in the background when the user opens `virevent-gui.exe`
+/// directly (e.g. from the Windows Start Menu, Desktop shortcut, or a pinned Taskbar icon).
+pub fn ensure_tray_daemon_running() {
+    if crate::ipc::is_tray_running() {
+        return;
+    }
+    let Ok(current) = std::env::current_exe() else {
+        return;
+    };
+    let Some(parent) = current.parent() else {
+        return;
+    };
+    let candidate = parent.join("virevent-tray.exe");
+    if candidate.is_file() {
+        let _ = std::process::Command::new(candidate)
+            .arg("--background")
+            .spawn();
+    }
+}
+
 /// Enables or disables Windows startup (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
 pub fn set_autostart_enabled(enable: bool, explicit_tray_exe: Option<&Path>) -> Result<()> {
     let mut hkey = HKEY::default();
@@ -91,7 +111,15 @@ pub fn set_autostart_enabled(enable: bool, explicit_tray_exe: Option<&Path>) -> 
             .map(Path::to_path_buf)
             .or_else(resolve_tray_exe_path)
             .ok_or(VireventError::ConfigDirUnavailable)?;
-        let quoted = format!("\"{}\"", exe_path.display());
+        let is_tray_bin = exe_path.file_name().is_some_and(|n| {
+            n.to_string_lossy()
+                .eq_ignore_ascii_case("virevent-tray.exe")
+        });
+        let quoted = if is_tray_bin {
+            format!("\"{}\" --background", exe_path.display())
+        } else {
+            format!("\"{}\"", exe_path.display())
+        };
         let wide: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
         let byte_slice =
             unsafe { std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2) };

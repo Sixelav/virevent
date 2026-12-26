@@ -30,7 +30,9 @@ pub use import_export::{
 };
 pub use ipc::{
     SingleInstanceGuard, TRAY_MESSAGE_WINDOW_CLASS, WM_VIREVENT_OPEN_EDITOR,
-    WM_VIREVENT_RELOAD_CONFIG, focus_existing_gui_window, notify_tray_reload,
+    WM_VIREVENT_RELOAD_CONFIG, find_virevent_gui_hwnd, focus_existing_gui_window, is_gui_running,
+    is_tray_running, notify_gui_quit, notify_tray_open_editor, notify_tray_quit,
+    notify_tray_reload,
 };
 pub use layout::{
     CanvasRect, LiveDragPlacement, SnapAxis, SnapGuide, compute_live_drag_placement,
@@ -44,7 +46,7 @@ pub use preset::{
     AppConfig, AppSettings, Preset, PresetMonitor, default_config_dir, default_config_path,
 };
 pub use startup::{
-    is_autostart_enabled, is_system_dark_mode, resolve_gui_exe_path, resolve_tray_exe_path,
-    set_autostart_enabled,
+    ensure_tray_daemon_running, is_autostart_enabled, is_system_dark_mode, resolve_gui_exe_path,
+    resolve_tray_exe_path, set_autostart_enabled,
 };
 pub use win32::overlay::{PrimaryScreenBounds, show_identify_osd_pills, show_undo_safety_pill};

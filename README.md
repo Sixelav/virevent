@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.png" alt="Virevent logo" width="120" height="120">
+
 # Virevent
 
 **Instant multi-monitor topology, HDR, per-monitor DPI scaling, refresh rate, and orientation switcher for Windows 10/11.**
@@ -64,23 +66,27 @@ Written natively in **Rust** directly on top of the Windows **CCD**, **Direct2D*
 
 ## Installation & Quick Start
 
-### 1. Download (Portable — No Installer Needed)
+### 1. Download & Install
 
-1. Go to the [**Latest Release**](https://github.com/Sixelav/virevent/releases/latest) page.
-2. Download **`virevent-vX.Y.Z-windows-x64.zip`**.
-3. Extract the archive into any folder of your choice (e.g. `C:\Tools\Virevent\`).
+Go to the [**Latest Release**](https://github.com/Sixelav/virevent/releases/latest) page and choose either distribution format:
+
+- **Option A — Windows Installer (Recommended):** Download **`virevent-vX.Y.Z-windows-x64-setup.exe`** and run it.
+  - Installs per-user under `%LOCALAPPDATA%\Programs\Virevent` (**zero Administrator / UAC prompt required**).
+  - Adds a **Virevent** Start Menu shortcut, with optional checkboxes for **Start with Windows**, **Add `virevent` (CLI) to user `PATH`**, and a Desktop shortcut.
+  - Includes a clean uninstaller in *Windows Settings → Apps → Installed apps*.
+- **Option B — Portable ZIP (No Installer):** Download **`virevent-vX.Y.Z-windows-x64-portable.zip`** and extract it into any folder (e.g. `C:\Tools\Virevent\`). Both formats share `%APPDATA%\virevent\config.toml`, so switching from Portable to the Installer preserves all your presets automatically.
 
 > [!NOTE]
 > **Windows SmartScreen:** Because these open-source binaries are not yet signed with a commercial EV Authenticode certificate, Windows Defender SmartScreen may show a warning on first launch (*More info* → *Run anyway*).
 >
-> You can verify the integrity of the archive and executables against the release's `SHA256SUMS.txt`:
+> You can verify the integrity of the installer, portable archive, and executables against the release's `SHA256SUMS.txt`:
 > ```powershell
-> Get-FileHash .\virevent-v*-windows-x64.zip -Algorithm SHA256
+> Get-FileHash .\virevent-v*-windows-x64-* -Algorithm SHA256
 > ```
 
 ### 2. First 60 Seconds
 
-1. **Launch `virevent-tray.exe`** — A monitor icon appears in your Windows System Tray (enable *Start with Windows* in Settings if you want it ready at login).
+1. **Open Virevent** — Launch **Virevent** from the Start Menu (or run `virevent-gui.exe` / `virevent-tray.exe` from the portable folder). The background System Tray agent starts automatically alongside the editor.
 2. **Create your first presets** — Click the tray icon and open the **Preset Editor** (`virevent-gui.exe`), then click **`+ New preset` → `From current display`** to snapshot your current layout, assign a hotkey, and save.
 3. **Switch effortlessly** — Arrange a second preset (e.g. disable side monitors, enable HDR on your gaming screen or TV, change DPI), click **Test** (protected by the 15s revert modal), then **Save**. You can now switch anytime via the tray popover, your hotkeys, or `virevent.exe`.
 

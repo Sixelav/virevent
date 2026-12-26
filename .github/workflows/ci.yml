@@ -40,6 +40,18 @@ jobs:
       - name: Build optimized release binaries
         run: cargo build --workspace --release --locked
 
+      - name: Verify Inno Setup installer compilation
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command iscc -ErrorAction Stop).Source
+          }
+          & $iscc "/DMyAppVersion=0.0.0" "/DMyAppTag=v0.0.0-ci" "installer/inno/virevent.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE"
+          }
+
   security-audit:
     name: RustSec Dependency Audit
     runs-on: ubuntu-latest

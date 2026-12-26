@@ -3,6 +3,20 @@
 All notable changes to **Virevent** are documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- Per-user Windows x64 installer (`virevent-v0.4.0-windows-x64-setup.exe`, Inno Setup 6) requiring zero Administrator / UAC privileges, with English/French localization, Start Menu and optional Desktop shortcuts, optional *Start with Windows* registration, optional user `PATH` integration for the `virevent` CLI, accidental-downgrade confirmation protection, and a clean uninstaller.
+- Official multi-resolution application icon (`virevent.ico`) and Windows `VERSIONINFO` metadata embedded across `virevent.exe`, `virevent-tray.exe`, and `virevent-gui.exe`, with dynamic per-DPI System Tray icon reloading on display changes.
+- Automatic background startup of `virevent-tray.exe` when opening `virevent-gui.exe` directly, plus `--background`, `--open-gui`, `--quit`, and `--quit-all` launch flags on `virevent-tray.exe`.
+
+### Changed
+- Renamed the portable release archive to `virevent-vX.Y.Z-windows-x64-portable.zip` alongside the new `-setup.exe` installer and expanded `SHA256SUMS.txt` to cover all release artifacts.
+- Updated `README.md` with the official Virevent logo and instructions for both the Windows Installer and Portable ZIP distributions.
+
+### Fixed
+- Verified the owning process executable (`virevent-gui.exe`) and single-instance mutex when focusing or closing the visual editor window, preventing window-title collisions with code editors or File Explorer opened on a `virevent` folder.
+
 ## [0.3.0] - 2026-12-18
 
 ### Changed

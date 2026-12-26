@@ -14,7 +14,7 @@ use crate::app::VireventGuiApp;
 use gpui::{
     AppContext as _, Bounds, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, px, size,
 };
-use virevent_core::{SingleInstanceGuard, focus_existing_gui_window};
+use virevent_core::{SingleInstanceGuard, ensure_tray_daemon_running, focus_existing_gui_window};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
@@ -26,9 +26,12 @@ fn main() {
     }
 
     let Some(_instance_guard) = SingleInstanceGuard::try_acquire("Local\\VireventGui") else {
+        ensure_tray_daemon_running();
         focus_existing_gui_window();
         return;
     };
+
+    ensure_tray_daemon_running();
 
     let start_new_from_current = std::env::args().any(|a| a == "--new-from-current");
 

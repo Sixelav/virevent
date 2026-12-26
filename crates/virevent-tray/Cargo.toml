@@ -15,3 +15,6 @@ path = "src/main.rs"
 virevent-core = { path = "../virevent-core" }
 windows.workspace = true
 windows-numerics.workspace = true
+
+[build-dependencies]
+embed-resource.workspace = true

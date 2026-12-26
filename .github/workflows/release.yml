@@ -45,13 +45,15 @@ jobs:
       - name: Build optimized release binaries
         run: cargo build --workspace --release --locked
 
-      - name: Package portable ZIP & SHA256SUMS.txt
+      - name: Package Setup EXE, Portable ZIP & SHA256SUMS.txt
         id: package
         shell: pwsh
         run: |
           $tag = if ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          $pkgName = "virevent-$tag-windows-x64"
-          $stageDir = "target/dist/$pkgName"
+          $ver = $tag.TrimStart("v")
+          $portableName = "virevent-$tag-windows-x64-portable"
+          $setupFileName = "virevent-$tag-windows-x64-setup.exe"
+          $stageDir = "target/dist/$portableName"
 
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
           Copy-Item "target/release/virevent.exe" $stageDir
@@ -78,21 +80,44 @@ jobs:
             }
           }
 
-          $sums = Get-ChildItem $stageDir -Filter *.exe | Sort-Object Name | ForEach-Object {
+          $exeSums = Get-ChildItem $stageDir -Filter *.exe | Sort-Object Name | ForEach-Object {
             $hash = Get-Sha256Hex $_.FullName
             "$hash  $($_.Name)"
           }
-          $sums | Set-Content -Encoding utf8NoBOM "$stageDir/SHA256SUMS.txt"
+          $exeSums | Set-Content -Encoding utf8NoBOM "$stageDir/SHA256SUMS.txt"
 
-          $zipPath = (Join-Path (Resolve-Path "target/dist").Path "$pkgName.zip")
+          $distDir = (Resolve-Path "target/dist").Path
+          $zipPath = Join-Path $distDir "$portableName.zip"
+          if (Test-Path $zipPath) {
+            Remove-Item -Force $zipPath
+          }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $stageDir).Path, $zipPath)
 
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command iscc -ErrorAction Stop).Source
+          }
+          & $iscc "/DMyAppVersion=$ver" "/DMyAppTag=$tag" "installer/inno/virevent.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE"
+          }
+
+          $setupPath = Join-Path $distDir $setupFileName
+          if (-not (Test-Path $setupPath)) {
+            throw "Expected installer not found at $setupPath"
+          }
+
+          $setupHash = Get-Sha256Hex $setupPath
           $zipHash = Get-Sha256Hex $zipPath
-          (@("$zipHash  $pkgName.zip") + $sums) | Set-Content -Encoding utf8NoBOM "target/dist/SHA256SUMS.txt"
+          (@(
+            "$setupHash  $setupFileName",
+            "$zipHash  $portableName.zip"
+          ) + $exeSums) | Set-Content -Encoding utf8NoBOM "target/dist/SHA256SUMS.txt"
 
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "zip_path=target/dist/$pkgName.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup_path=target/dist/$setupFileName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_path=target/dist/$portableName.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Extract release changelog
         shell: pwsh
@@ -148,5 +173,6 @@ jobs:
           body_path: target/dist/RELEASE_NOTES.md
           generate_release_notes: false
           files: |
+            ${{ steps.package.outputs.setup_path }}
             ${{ steps.package.outputs.zip_path }}
             target/dist/SHA256SUMS.txt

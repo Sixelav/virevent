@@ -10,8 +10,8 @@ use std::str::FromStr;
 use virevent_core::{
     AppConfig, HotkeySpec, MonitorId, PrimaryScreenBounds, SingleInstanceGuard,
     TRAY_MESSAGE_WINDOW_CLASS, WM_VIREVENT_OPEN_EDITOR, WM_VIREVENT_RELOAD_CONFIG,
-    capture_display_snapshot, list_topology, notify_tray_reload, preset_cycle,
-    show_undo_safety_pill,
+    capture_display_snapshot, list_topology, notify_gui_quit, notify_tray_open_editor,
+    notify_tray_quit, notify_tray_reload, preset_cycle, show_undo_safety_pill,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
@@ -21,14 +21,15 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW, GetCursorPos,
-    GetMessageW, HICON, IDI_APPLICATION, LoadIconW, MSG, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE,
-    WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
-    WM_RBUTTONUP, WNDCLASSW,
+    GetMessageW, HICON, IDI_APPLICATION, LoadIconW, MSG, PostMessageW, PostQuitMessage,
+    RegisterClassW, RegisterWindowMessageW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -46,6 +47,7 @@ struct TrayDaemonState {
     hwnd: HWND,
     hicon: HICON,
     owns_icon: bool,
+    icon_size: (i32, i32),
     taskbar_created_msg: u32,
     cfg: AppConfig,
     registered_hotkeys: HashMap<i32, HotkeyAction>,
@@ -56,6 +58,31 @@ thread_local! {
 }
 
 fn main() {
+    let mut is_background = false;
+    let mut open_gui = false;
+    let mut quit_running = false;
+    let mut quit_all = false;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--background" | "--autostart" => is_background = true,
+            "--open-gui" => open_gui = true,
+            "--quit" => quit_running = true,
+            "--quit-all" => quit_all = true,
+            _ => {}
+        }
+    }
+
+    if quit_all {
+        let _ = notify_gui_quit();
+        let _ = notify_tray_quit();
+        return;
+    }
+
+    if quit_running {
+        let _ = notify_tray_quit();
+        return;
+    }
+
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -63,20 +90,23 @@ fn main() {
 
     let Some(_instance_guard) = SingleInstanceGuard::try_acquire("Local\\VireventTray") else {
         notify_tray_reload();
+        if open_gui || !is_background {
+            let _ = notify_tray_open_editor();
+        }
         unsafe {
             CoUninitialize();
         }
         return;
     };
 
-    run_tray_event_loop();
+    run_tray_event_loop(open_gui);
 
     unsafe {
         CoUninitialize();
     }
 }
 
-fn run_tray_event_loop() {
+fn run_tray_event_loop(open_gui_on_start: bool) {
     let hinstance = unsafe { GetModuleHandleW(None).unwrap_or_default() };
 
     let cls = WNDCLASSW {
@@ -108,7 +138,8 @@ fn run_tray_event_loop() {
         return;
     };
 
-    let (hicon, owns_icon) = match icon::create_tray_icon() {
+    let icon_size = icon::current_tray_icon_metrics();
+    let (hicon, owns_icon) = match icon::load_tray_icon_for_size(icon_size.0, icon_size.1) {
         Some(ic) => (ic, true),
         None => {
             let fallback = unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() };
@@ -128,6 +159,7 @@ fn run_tray_event_loop() {
         hwnd,
         hicon,
         owns_icon,
+        icon_size,
         taskbar_created_msg,
         cfg,
         registered_hotkeys: HashMap::new(),
@@ -139,6 +171,12 @@ fn run_tray_event_loop() {
     DAEMON.with(|cell| {
         *cell.borrow_mut() = Some(state);
     });
+
+    if open_gui_on_start {
+        unsafe {
+            let _ = PostMessageW(Some(hwnd), WM_VIREVENT_OPEN_EDITOR, WPARAM(0), LPARAM(0));
+        }
+    }
 
     unsafe {
         let mut msg = MSG::default();
@@ -167,6 +205,42 @@ fn add_shell_tray_icon(hwnd: HWND, hicon: HICON) {
 
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+    }
+}
+
+fn modify_shell_tray_icon(hwnd: HWND, hicon: HICON) {
+    let nid = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_ICON_UID,
+        uFlags: NIF_ICON,
+        hIcon: hicon,
+        ..Default::default()
+    };
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
+fn reload_tray_icon_if_dpi_changed(st: &mut TrayDaemonState, update_shell: bool) {
+    let desired = icon::current_tray_icon_metrics();
+    if desired == st.icon_size {
+        return;
+    }
+    if let Some(new_icon) = icon::load_tray_icon_for_size(desired.0, desired.1) {
+        let old_icon = st.hicon;
+        let owned_old = st.owns_icon;
+        st.hicon = new_icon;
+        st.owns_icon = true;
+        st.icon_size = desired;
+        if update_shell {
+            modify_shell_tray_icon(st.hwnd, st.hicon);
+        }
+        if owned_old && !old_icon.is_invalid() {
+            unsafe {
+                let _ = DestroyIcon(old_icon);
+            }
+        }
     }
 }
 
@@ -313,6 +387,11 @@ unsafe extern "system" fn tray_host_wnd_proc(
         }
         WM_DISPLAYCHANGE => {
             let _ = list_topology();
+            DAEMON.with(|cell| {
+                if let Some(st) = cell.borrow_mut().as_mut() {
+                    reload_tray_icon_if_dpi_changed(st, true);
+                }
+            });
             LRESULT(0)
         }
         WM_CLOSE => {
@@ -348,7 +427,8 @@ unsafe extern "system" fn tray_host_wnd_proc(
             });
             if is_taskbar_recreated {
                 DAEMON.with(|cell| {
-                    if let Some(st) = cell.borrow().as_ref() {
+                    if let Some(st) = cell.borrow_mut().as_mut() {
+                        reload_tray_icon_if_dpi_changed(st, false);
                         add_shell_tray_icon(st.hwnd, st.hicon);
                     }
                 });
